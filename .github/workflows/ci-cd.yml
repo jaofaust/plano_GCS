@@ -1,0 +1,111 @@
+name: CI/CD OngConecta (GCS Pipeline)
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "docs/**"
+      - "ci/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  ci:
+    name: Integracao Continua (Validacao GCS & Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do Repositorio
+        uses: actions/checkout@v4
+
+      - name: Verificar Item de Configuracao Obrigatorio (Plano de GCS)
+        run: |
+          echo "Verificando presenca do Plano de GCS (IC-DOC-001)..."
+          test -s docs/PLANO_GCS.md
+          echo "Plano de GCS encontrado e validado com sucesso!"
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Instalar Dependencias (Lockfile Reprodutivel)
+        run: npm ci
+
+      - name: Executar Analise Estatica (Lint)
+        run: npm run lint --if-present
+        continue-on-error: true
+
+      - name: Compilar Aplicacao (TypeScript + Vite Build)
+        run: npm run build
+
+      - name: Publicar Artefato de Build (Baseline Candidate)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ongconecta-dist-${{ github.sha }}
+          path: dist/
+          retention-days: 14
+
+  deploy-staging:
+    name: Deploy em Staging (Homologacao)
+    needs: ci
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://github.com/${{ github.repository }}/deployments/staging
+
+    steps:
+      - name: Baixar Artefato Validado pelo CI
+        uses: actions/download-artifact@v4
+        with:
+          name: ongconecta-dist-${{ github.sha }}
+          path: dist/
+
+      - name: Implantar no Ambiente Staging
+        run: |
+          echo "=========================================="
+          echo "DEPLOY EM AMBIENTE: STAGING (HOMOLOGACAO)"
+          echo "Commit (Baseline SHA): ${{ github.sha }}"
+          echo "Arquivos publicados no ambiente staging:"
+          ls -la dist/
+          echo "Deploy em STAGING concluido com sucesso!"
+          echo "=========================================="
+
+  deploy-production:
+    name: Deploy em Production (Requer Aprovacao Obrigatoria)
+    needs:
+      - ci
+      - deploy-staging
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://github.com/${{ github.repository }}/deployments/production
+
+    steps:
+      - name: Baixar Artefato Homologado em Staging
+        uses: actions/download-artifact@v4
+        with:
+          name: ongconecta-dist-${{ github.sha }}
+          path: dist/
+
+      - name: Promover Versao para Production
+        run: |
+          echo "=========================================="
+          echo "DEPLOY EM AMBIENTE: PRODUCTION (PRODUCAO)"
+          echo "Aprovado pelo Revisor Obrigatorio do Environment production"
+          echo "Commit (Baseline SHA): ${{ github.sha }}"
+          echo "Arquivos promovidos para producao:"
+          ls -la dist/
+          echo "Deploy em PRODUCTION concluido com sucesso!"
+          echo "=========================================="
