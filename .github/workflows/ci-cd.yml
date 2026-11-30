@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feat/**"
+      - "feature/**"
       - "fix/**"
       - "docs/**"
       - "ci/**"
@@ -40,6 +41,9 @@ jobs:
 
       - name: Instalar Dependencias (Lockfile Reprodutivel)
         run: npm ci
+
+      - name: Executar Testes Automatizados
+        run: npm test
 
       - name: Executar Analise Estatica (Lint)
         run: npm run lint --if-present
