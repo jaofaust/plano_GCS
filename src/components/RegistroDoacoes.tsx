@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Field, inputCls, KpiCard, ModulePage, PageHeader, PrimaryButton, StatusBadge, Toast } from "./ModulePrimitives";
+import { validarDoacao } from "../lib/validacaoDoacao";
 
 type Categoria = "Alimentos" | "Higiene" | "Limpeza" | "Vestuario";
 type Doacao = {
@@ -70,7 +71,11 @@ export default function RegistroDoacoes() {
 
   function salvar(event: FormEvent) {
     event.preventDefault();
-    if (!form.doador || !form.validade || form.quantidade <= 0) return;
+    const validacao = validarDoacao(form);
+    if (!validacao.valido) {
+      mostrarToast(validacao.erro);
+      return;
+    }
 
     if (editando) {
       setDoacoes((prev) => prev.map((d) => (d.id === editando ? { ...form, id: editando } : d)));
